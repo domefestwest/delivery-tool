@@ -34,6 +34,6 @@ The tests and the app need FFmpeg in `engine/bin/<computer>`. Run `engine/build.
 
 ## Release
 
-Merging to `main` raises the version. Then run **Release installers** in GitHub Actions. It repeats every test on Mac and Windows before publishing. Linux is paused.
+Merging to `main` raises the version, except during a beta. For the next beta, set the number yourself with `npm version 1.0.0-beta.2 --no-git-tag-version`. Then run **Release installers** in GitHub Actions. It repeats every test on Mac and Windows before publishing. Linux is paused.
 
 The installers are not signed. Windows SmartScreen and macOS will warn. See `INSTALL.md`.

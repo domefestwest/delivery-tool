@@ -40,7 +40,8 @@ jobs:
           PRE: ${{ inputs.mark_prerelease }}
         run: |
           V="v$(node -p "require('./package.json').version")"
+          TITLE=$(node -p "const [, n, b] = /^(\d+\.\d+)\.\d+(?:-beta\.(\d+))?/.exec(require('./package.json').version); 'Dome Fest West Delivery Tool ' + (b ? n + ' Beta ' + b : require('./package.json').version)")
           (cd files && sha256sum * > SHA256SUMS.txt)
           { echo "Download the file for your computer, then follow the [install guide](https://github.com/domefestwest/delivery-tool/blob/main/INSTALL.md)."; echo; echo "- Windows 10 or 11: the file ending in windows.exe"; echo "- Mac with an Apple chip: mac-arm64.dmg"; echo "- Mac with an Intel chip: mac-x64.dmg"; echo; echo "$NOTES"; } > notes.md
           FLAG=; [ "$PRE" = true ] && FLAG=--prerelease
-          gh release create "$V" files/* --title "Delivery Tool $V" --notes-file notes.md $FLAG --target "$GITHUB_SHA"
+          gh release create "$V" files/* --title "$TITLE" --notes-file notes.md $FLAG --target "$GITHUB_SHA"

@@ -1,6 +1,7 @@
 name: Auto Version Bump
 
-# Bumps the patch version on every push to main.
+# Bumps the patch version on every push to main, except while the version is a beta
+# such as 1.0.0-beta.1. Beta numbers are set by hand in package.json.
 # The workflow commits the updated package.json back to the branch and creates a tag.
 # Every push to main automatically becomes a new versioned release.
 
@@ -16,7 +17,19 @@ permissions:
   contents: write
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      beta: ${{ steps.v.outputs.beta }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          case "$(node -p "require('./package.json').version")" in *-*) echo beta=true ;; *) echo beta=false ;; esac >> "$GITHUB_OUTPUT"
+
   bump-version:
+    needs: check
+    if: needs.check.outputs.beta == 'false'
     runs-on: ubuntu-latest
 
     steps:

@@ -1,6 +1,6 @@
 {
   "name": "dome-festival-delivery-tool",
-  "version": "0.18.0",
+  "version": "1.0.0-beta.1",
   "description": "Prepares finished films for Dome Fest West: checks, encodes when needed, and packs one verified zip.",
   "main": "main.js",
   "scripts": {

@@ -4,6 +4,8 @@ Your film was selected. This free app gets your finished film ready for the dome
 
 **[Download](https://github.com/domefestwest/delivery-tool/releases)** (Mac and Windows). Read the short **[install guide](./INSTALL.md)** first, because your computer will show a warning.
 
+This is a beta. If anything looks wrong, please tell us at **Ryan@domefestwest.com**.
+
 ## What it does
 
 | You have | The app |
