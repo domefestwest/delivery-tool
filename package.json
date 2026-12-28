@@ -84,6 +84,7 @@
     "nsis": {
       "oneClick": false,
       "perMachine": false,
+      "include": "assets/installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,

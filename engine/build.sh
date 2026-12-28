@@ -48,6 +48,8 @@ cmake -S "x265_$X265/source" -B x265-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_IN
   -DHIGH_BIT_DEPTH=ON -DENABLE_SHARED=OFF -DENABLE_CLI=OFF "${CM[@]}" >/dev/null
 cmake --build x265-build -j "$JOBS" >/dev/null
 cmake --install x265-build >/dev/null
+# x265 also asks for the shared GCC library, a file ordinary Windows computers do not have.
+sed -i.bak 's/-lgcc_s//g' prefix/lib/pkgconfig/x265.pc
 
 cd "ffmpeg-$FFMPEG"
 export PKG_CONFIG_LIBDIR="$WORK/prefix/lib/pkgconfig"
@@ -57,4 +59,11 @@ EXE=; [ "$TARGET" = win-x64 ] && EXE=.exe
 make -j "$JOBS" "ffmpeg$EXE" "ffprobe$EXE" >/dev/null
 cp "ffmpeg$EXE" "ffprobe$EXE" "$OUT/"
 [ "${TARGET#mac}" = "$TARGET" ] || codesign --force --sign - "$OUT/ffmpeg" "$OUT/ffprobe"
+if [ "$TARGET" = win-x64 ]; then
+  # Only files that every Windows computer has. Anything else would stop the app from working for artists.
+  for f in "$OUT"/*.exe; do
+    EXTRA=$($H-objdump -p "$f" | awk '/DLL Name:/{print tolower($3)}' | grep -vxE '(kernel32|user32|advapi32|shell32|ole32|oleaut32|bcrypt|msvcrt|ws2_32|gdi32|psapi|shlwapi)\.dll|api-ms-win-crt-[a-z0-9-]+\.dll' || true)
+    [ -z "$EXTRA" ] || { echo "$f needs files that Windows does not have:"; echo "$EXTRA"; exit 1; }
+  done
+fi
 ls -l "$OUT"

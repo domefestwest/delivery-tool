@@ -67,8 +67,8 @@ function run(name, args, { signal, onStdoutLine, collect = false, maxBuffer = 32
       if (signal && signal.aborted) return reject(new CancelledError());
       if (tooBig) return reject(new Error('The video engine returned more data than expected.'));
       if (code !== 0) {
-        const err = new Error(explain(stderr));
-        err.detail = stderr.trim().split('\n').slice(-12).join('\n');
+        const err = new Error(explain(stderr, code));
+        err.detail = [`${name} stopped with code ${exitCode(code)}`, ...stderr.trim().split('\n').slice(-12)].join('\n').trim();
         return reject(err);
       }
       resolve({ stdout: collect ? Buffer.concat(chunks) : null, stderr });
@@ -76,8 +76,12 @@ function run(name, args, { signal, onStdoutLine, collect = false, maxBuffer = 32
   });
 }
 
+/** Windows reports crashes as large numbers that are only recognisable in hexadecimal. Pure. */
+const exitCode = (code) => (typeof code === 'number' && (code < 0 || code > 255) ? `0x${(code >>> 0).toString(16).toUpperCase()}` : String(code));
+
 /** Turn the common engine failures into something an artist can act on. */
-function explain(stderr) {
+function explain(stderr, code = 1) {
+  if ((code >>> 0) === 0xC0000135) return 'Part of the video engine is missing from this computer. This is a fault in the app, not in your film. Please contact us.';
   if (/No space left on device|ENOSPC|not enough space/i.test(stderr)) return 'The drive ran out of space.';
   if (/Permission denied|Access is denied|Operation not permitted/i.test(stderr)) {
     return 'The app was not allowed to read or write one of the files. Check the folder permissions, or choose another folder.';

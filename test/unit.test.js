@@ -121,6 +121,7 @@ test('probe: cover art is not the film, and errors read plainly', () => {
   const v = normaliseVideo({ streams: [{ codec_type: 'video', index: 0, disposition: { attached_pic: 1 } }, { codec_type: 'video', index: 1, codec_name: 'hevc', width: 4096, height: 4096, pix_fmt: 'yuv420p10le', r_frame_rate: '30/1', avg_frame_rate: '30/1', side_data_list: [{ rotation: -90 }] }], format: { duration: '2' } }, 'A.MOV');
   assert.equal(v.index, 1); assert.equal(v.ext, '.mov'); assert.equal(v.rotation, -90); assert.equal(v.frames, 60);
   assert.throws(() => normaliseVideo({ streams: [] }, 'x'), /no picture/);
+  assert.match(explain('', 0xC0000135), /fault in the app/); assert.match(explain('', -1073741515), /fault in the app/); assert.doesNotMatch(explain('', 1), /fault in the app/);
   assert.match(explain('av_interleaved_write_frame(): No space left on device'), /space/);
   assert.match(plainError({ code: 'EFBIG', message: 'x' }), /FAT32/); assert.equal(plainError(new Error('Own words')), 'Own words');
   assert.equal(engineFolder('win32', 'arm64'), 'win-x64'); assert.equal(engineFolder('darwin', 'arm64'), 'mac-arm64');

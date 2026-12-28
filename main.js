@@ -19,6 +19,7 @@ const settings = require('./src-main/settings');
 const { selfTest } = require('./src-main/selftest');
 
 const { version: VERSION } = require('./package.json');
+const APP = 'Dome Fest West Delivery Tool';
 const RELEASES = 'https://github.com/domefestwest/delivery-tool/releases';
 const PAGE = path.join(__dirname, 'build', 'index.html');
 
@@ -189,7 +190,7 @@ handle('open:downloads', () => shell.openExternal(RELEASES));
 
 async function runSelfTest() {
   const r = await selfTest(spec, VERSION);
-  dialog.showMessageBox(win, { type: r.ok ? 'info' : 'error', message: r.ok ? 'Everything works on this computer.' : 'The self-test did not pass.', detail: r.ok ? 'A small test film was encoded, packaged and checked.' : `${r.error}\n\n${r.detail}\n\nPlease send this to ${spec.contact}.`.slice(0, 2000) });
+  dialog.showMessageBox(win, { title: APP, type: r.ok ? 'info' : 'error', message: r.ok ? 'Everything works on this computer.' : 'The self-test did not pass.', detail: r.ok ? 'A small test film was encoded, packaged and checked.' : `${r.error}\n\n${r.detail}\n\nPlease send this to ${spec.contact}.`.slice(0, 2000) });
 }
 
 function menu() {
@@ -218,13 +219,13 @@ app.on('web-contents-created', (_e, wc) => {
 
 function openWindow() {
   win = new BrowserWindow({
-    width: 860, height: 920, minWidth: 560, minHeight: 560, show: false, backgroundColor: '#1a1a1a', title: 'Dome Fest West Delivery Tool',
+    width: 860, height: 920, minWidth: 560, minHeight: 560, show: false, backgroundColor: '#1a1a1a', title: APP,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, devTools: !app.isPackaged, spellcheck: false },
   });
   win.once('ready-to-show', () => win.show());
   win.on('close', (e) => {
     if (!job) return;
-    const stay = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Keep working', 'Stop and quit'], defaultId: 0, cancelId: 0, message: 'Your delivery is not finished.', detail: 'If you quit now, the unfinished files are removed and you will need to start again. Your original film is not affected.' }) === 0;
+    const stay = dialog.showMessageBoxSync(win, { title: APP, type: 'warning', buttons: ['Keep working', 'Stop and quit'], defaultId: 0, cancelId: 0, message: 'Your delivery is not finished.', detail: 'If you quit now, the unfinished files are removed and you will need to start again. Your original film is not affected.' }) === 0;
     e.preventDefault();
     if (!stay && job) { job.abort(); const t = setInterval(() => { if (!job) { clearInterval(t); app.quit(); } }, 100); }
   });

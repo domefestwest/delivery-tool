@@ -30,17 +30,16 @@ jobs:
       - name: Nothing with a known serious problem ships in the app
         run: npm audit --omit=dev --audit-level=low
 
-  engine:
+  engine-mac:
     strategy:
       fail-fast: false
       matrix:
         include:
           - { target: mac-arm64, os: macos-latest }
           - { target: mac-x64, os: macos-latest }
-          - { target: win-x64, os: ubuntu-latest }
     timeout-minutes: 45
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &engine
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         id: cache
@@ -65,8 +64,17 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: 'engine-${{ matrix.target }}', path: 'engine/bin/${{ matrix.target }}', if-no-files-found: error }
 
+  engine-win:
+    strategy:
+      matrix:
+        include:
+          - { target: win-x64, os: ubuntu-latest }
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    steps: *engine
+
   windows:
-    needs: [rules, engine]
+    needs: [rules, engine-win]
     timeout-minutes: 40
     runs-on: windows-latest
     steps:
@@ -77,6 +85,16 @@ jobs:
         with: { name: engine-win-x64, path: engine/bin/win-x64 }
       - run: npm ci
       - run: npm run build
+      - name: Act like an ordinary Windows computer
+        shell: pwsh
+        run: |
+          # This machine has compilers whose files can hide a missing one. Leave only Windows, Node and Git.
+          $node = Split-Path (Get-Command node).Source; $git = "$env:ProgramFiles\Git\bin"
+          $plain = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:ProgramFiles\PowerShell\7;$node;$git"
+          "PATH=$plain" | Out-File $env:GITHUB_ENV -Append
+          $env:PATH = $plain
+          foreach ($x in 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll', 'zlib1.dll') { if (Get-Command $x -ErrorAction SilentlyContinue) { throw "$x can still be found" } }
+          foreach ($x in 'ffmpeg', 'ffprobe') { & "engine\bin\win-x64\$x.exe" -hide_banner -version | Select-Object -First 1; if ($LASTEXITCODE -ne 0) { throw "$x cannot start on an ordinary computer" } }
       - run: npm test
       - name: A zip larger than 4 GB, opened by Windows itself
         run: node test/big.js zip
@@ -137,7 +155,7 @@ jobs:
         with: { name: installer-windows, path: dist/*windows.exe, if-no-files-found: error }
 
   mac:
-    needs: [rules, engine]
+    needs: [rules, engine-mac]
     strategy:
       fail-fast: false
       matrix:
