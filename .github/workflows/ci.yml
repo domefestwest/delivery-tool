@@ -18,6 +18,7 @@ concurrency:
 
 jobs:
   rules:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,6 +38,7 @@ jobs:
           - { target: mac-arm64, os: macos-latest }
           - { target: mac-x64, os: macos-latest }
           - { target: win-x64, os: ubuntu-latest }
+    timeout-minutes: 45
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -65,6 +67,7 @@ jobs:
 
   windows:
     needs: [rules, engine]
+    timeout-minutes: 40
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -103,7 +106,9 @@ jobs:
           Start-Sleep 8
           $w = Get-Process | Where-Object { $_.MainWindowTitle -like 'Dome Fest West Delivery Tool*' }
           if (-not $w) { throw 'no window appeared' }
-          Stop-Process -Id $app.Id -Force; Start-Sleep 2
+          $w | ForEach-Object { [void]$_.CloseMainWindow() }
+          if (-not $app.WaitForExit(15000)) { Stop-Process -Id $app.Id -Force; throw 'the app did not quit when its window was closed' }
+          Start-Sleep 2
           "Installed size: {0:N0} MB, installer: {1:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB), ($setup.Length / 1MB)
           Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled
           Start-Process "$dir\Uninstall Dome Fest West Delivery Tool.exe" -ArgumentList '/S' -Wait
@@ -120,6 +125,7 @@ jobs:
         include:
           - { arch: arm64, os: macos-latest }
           - { arch: x64, os: macos-15-intel }
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

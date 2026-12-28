@@ -53,5 +53,7 @@ app.whenReady().then(async () => {
     w.webContents.send('menu', 'check'); await until(/Check a received/); answers.push(path.join(out, 'Night_Sky_DFW2027.zip')); await click('Choose a zip'); await until(/Complete and unchanged/); await shot('7-check');
     assert.deepEqual(errors, []); console.log('UI OK');
   } catch (e) { console.error('UI FAILED', e); code = 1; }
-  fs.rmSync(d, { recursive: true, force: true }); app.exit(code);
+  // Windows keeps the settings folder locked while the app is open, so a failed clean-up must not stop the exit.
+  try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* the system clears its temp folder */ }
+  app.exit(code);
 });
