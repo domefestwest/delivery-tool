@@ -7,6 +7,7 @@
  * Rules: never change or overwrite an artist's file. Only files made by this run
  * are ever cleaned up. The zip appears under its real name only after it checks out.
  */
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const names = require('./names');
@@ -15,7 +16,7 @@ const picture = require('./picture');
 const { classifyVideo } = require('./classify');
 const { readVideo, readAudio, countFrames } = require('./probe');
 const { ZipWriter, listZip, dataStart, hashRange } = require('./zip');
-const { buildManifest, buildReport } = require('./report');
+const { buildManifest, buildReport, buildMd5List } = require('./report');
 const { getDiskSpace } = require('./disk-space');
 const { formatBytes } = require('./utils');
 const { CancelledError } = require('./engine');
@@ -145,8 +146,8 @@ async function deliver(job, { spec, toolVersion, signal, onProgress = () => {} }
     zip = await ZipWriter.create(partZip);
     const files = [];
     for (const i of items) {
-      const sha256 = await zip.addFile(`${folderName}/${i.name}`, i.full, { signal, onBytes: (n) => { moved += n; pack(moved / total); } });
-      files.push({ name: i.name, bytes: zip.entries.at(-1).size, sha256 });
+      const sums = await zip.addFile(`${folderName}/${i.name}`, i.full, { signal, onBytes: (n) => { moved += n; pack(moved / total); } });
+      files.push({ name: i.name, bytes: zip.entries.at(-1).size, ...sums });
     }
     const manifest = buildManifest({
       toolVersion, created: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
@@ -162,7 +163,9 @@ async function deliver(job, { spec, toolVersion, signal, onProgress = () => {} }
     });
     const text = buildReport(manifest);
     const json = JSON.stringify(manifest, null, 2);
-    for (const [n, body] of [['delivery report.txt', text], ['delivery.json', json]]) {
+    const md5 = (body) => crypto.createHash('md5').update(body, 'utf8').digest('hex');
+    const list = buildMd5List([...files, { name: 'delivery report.txt', md5: md5(text) }, { name: 'delivery.json', md5: md5(json) }]);
+    for (const [n, body] of [['delivery report.txt', text], ['delivery.json', json], ['checksums.md5', list]]) {
       made.push(path.join(folder, n));
       await fs.promises.writeFile(path.join(folder, n), body, { flag: 'wx' });
       await zip.addBuffer(`${folderName}/${n}`, Buffer.from(body, 'utf8'));
@@ -174,11 +177,11 @@ async function deliver(job, { spec, toolVersion, signal, onProgress = () => {} }
     let read = 0;
     const fh = await fs.promises.open(partZip, 'r');
     try {
-      const list = new Map((await listZip(fh)).map((e) => [e.name, e]));
+      const inside = new Map((await listZip(fh)).map((e) => [e.name, e]));
       for (const f of files) {
-        const e = list.get(`${folderName}/${f.name}`);
+        const e = inside.get(`${folderName}/${f.name}`);
         const h = e && await hashRange(fh, await dataStart(fh, e), e.size, { signal, onBytes: (n) => { read += n; verify(read / total); } });
-        if (!h || h.sha256 !== f.sha256 || h.crc !== e.crc) throw new Error('The zip did not match the original files when it was read back. The drive may be failing. Try another drive.');
+        if (!h || h.sha256 !== f.sha256 || h.md5 !== f.md5 || h.crc !== e.crc) throw new Error('The zip did not match the original files when it was read back. The drive may be failing. Try another drive.');
       }
     } finally { await fh.close(); }
     if (signal && signal.aborted) throw new CancelledError();

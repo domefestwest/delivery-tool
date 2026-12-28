@@ -12,7 +12,7 @@ function buildManifest(d) {
     format: 'dome-delivery', version: 1, tool: d.toolVersion, created: d.created,
     festival: d.festival, film: d.film, artist: d.artist, contact: d.contact || '',
     picture: d.picture, sound: d.sound, notes: d.notes,
-    files: d.files, // [{ name, bytes, sha256 }]
+    files: d.files, // [{ name, bytes, sha256, md5 }]
   };
 }
 
@@ -39,10 +39,13 @@ function buildReport(m) {
     if (m.sound.backup) L.push('The "backup channels" folder holds the same sound as six mono files.');
   }
   if (m.notes.length) { L.push('', 'NOTES'); m.notes.forEach((n) => L.push(`- ${n}`)); }
-  L.push('', 'FILES (SHA-256)');
-  m.files.forEach((f) => L.push(f.name, `  ${formatBytes(f.bytes)}  ${f.sha256}`));
+  L.push('', 'FILES AND CHECKSUMS');
+  m.files.forEach((f) => L.push(f.name, `  ${formatBytes(f.bytes)}`, `  MD5      ${f.md5}`, `  SHA-256  ${f.sha256}`));
   L.push('');
   return L.join('\r\n'); // readable in every version of Notepad
 }
 
-module.exports = { buildManifest, buildReport, clock };
+/** checksums.md5: the standard format, so any MD5 program can check an unzipped delivery. */
+const buildMd5List = (files) => files.map((f) => `${f.md5}  ${f.name}\n`).join('');
+
+module.exports = { buildMd5List, buildManifest, buildReport, clock };

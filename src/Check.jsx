@@ -22,7 +22,7 @@ export default function Check({ onBack }) {
           <strong>{r.ok ? 'Complete and unchanged' : 'Something is wrong with this delivery'}</strong>
           <p className="facts">{[r.film, r.artist, r.contact, r.created].filter(Boolean).join(', ')}</p>
           {r.picture && <p className="facts">{r.picture.size} x {r.picture.size}, {r.picture.fps} fps, {clock(r.picture.seconds)}, {r.picture.format}{r.sound ? `. Sound: ${r.sound.layout}` : '. No sound'}</p>}
-          <ul>{r.files.map((x) => <li key={x.name}>{x.name} ({bytes(x.bytes)}): {x.ok ? 'OK' : x.reason}</li>)}</ul>
+          <ul>{r.files.map((x) => <li key={x.name}>{x.name} ({bytes(x.bytes)}): {x.ok ? `OK, MD5 ${x.md5}` : x.reason}</li>)}</ul>
           {r.notes.length > 0 && <><strong>Notes from the artist's side</strong><ul>{r.notes.map((n) => <li key={n}>{n}</li>)}</ul></>}
         </div>
       )}

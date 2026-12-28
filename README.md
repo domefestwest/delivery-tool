@@ -16,7 +16,9 @@ Your film was selected. This free app gets your finished film ready for the dome
 
 **Sound:** one 5.1 or stereo file, six mono files, or the sound in your video. The app makes a 48 kHz, 24-bit WAV that plays beside the picture. 5.1 is written in the order L, R, C, LFE, Ls, Rs. It shows the level of each channel and never changes your levels.
 
-**The zip** holds your video, your sound, a readable report and a checksum for every file. The app reads the whole zip back before it says it is finished.
+**The zip** holds your video, your sound, a readable report and MD5 and SHA-256 checksums for every film and sound file. The app reads the whole zip back before it says it is finished.
+
+**When the festival receives it:** open the app, choose **File**, **Check a received delivery**, and pick the zip. Every file is compared with its checksum, and any damage is named. After unzipping, any MD5 program can do the same with the `checksums.md5` file inside.
 
 ## What it does not do
 

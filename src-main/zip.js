@@ -87,7 +87,7 @@ class ZipWriter {
     if (at == null) this.pos += buf.length;
   }
 
-  /** Streams a file in. Returns its SHA-256. Fails if the file changes while being read. */
+  /** Streams a file in. Returns { sha256, md5 }. Fails if the file changes while being read. */
   async addFile(name, file, { signal, onBytes } = {}) {
     const src = await fs.promises.open(file, 'r');
     try {
@@ -95,6 +95,7 @@ class ZipWriter {
       const e = { name: Buffer.from(name, 'utf8'), size: before.size, offset: this.pos, crc: 0, dos: dosTime(before.mtime) };
       await this.write(localHeader(e));
       const hash = crypto.createHash('sha256');
+      const md5 = crypto.createHash('md5');
       const buf = Buffer.allocUnsafe(CHUNK);
       let read = 0;
       for (;;) {
@@ -102,7 +103,7 @@ class ZipWriter {
         const { bytesRead } = await src.read(buf, 0, CHUNK, read);
         if (!bytesRead) break;
         const part = buf.subarray(0, bytesRead);
-        hash.update(part); e.crc = zlib.crc32(part, e.crc);
+        hash.update(part); md5.update(part); e.crc = zlib.crc32(part, e.crc);
         read += bytesRead;
         if (read > e.size) break;
         await this.write(part);
@@ -114,7 +115,7 @@ class ZipWriter {
       }
       await this.write(localHeader(e), e.offset); // now with the checksum
       this.entries.push(e);
-      return hash.digest('hex');
+      return { sha256: hash.digest('hex'), md5: md5.digest('hex') };
     } finally { await src.close(); }
   }
 
@@ -188,6 +189,7 @@ async function dataStart(fh, e) {
 
 async function hashRange(fh, start, size, { signal, onBytes } = {}) {
   const hash = crypto.createHash('sha256');
+  const md5 = crypto.createHash('md5');
   const buf = Buffer.allocUnsafe(CHUNK);
   let crc = 0; let done = 0;
   while (done < size) {
@@ -195,10 +197,10 @@ async function hashRange(fh, start, size, { signal, onBytes } = {}) {
     const { bytesRead } = await fh.read(buf, 0, Math.min(CHUNK, size - done), start + done);
     if (!bytesRead) throw new Error('The file ended too early. It is incomplete.');
     const part = buf.subarray(0, bytesRead);
-    hash.update(part); crc = zlib.crc32(part, crc); done += bytesRead;
+    hash.update(part); md5.update(part); crc = zlib.crc32(part, crc); done += bytesRead;
     if (onBytes) onBytes(bytesRead);
   }
-  return { sha256: hash.digest('hex'), crc };
+  return { sha256: hash.digest('hex'), md5: md5.digest('hex'), crc };
 }
 
 module.exports = { ZipWriter, listZip, dataStart, hashRange, readAt };

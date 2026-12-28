@@ -27,7 +27,13 @@ test('ready H.265 is delivered bit for bit, with its 5.1 sound beside it', async
   assert.equal(fs.readdirSync(path.join(f, 'backup channels')).length, 6);
   const c = await checkDelivery(r.zip); assert.ok(c.ok); assert.equal(c.files.length, 8); assert.ok((await checkDelivery(f)).ok);
   const text = fs.readFileSync(path.join(f, 'delivery report.txt'), 'utf8'); assert.match(text, /unchanged/); assert.ok(!text.includes(d) && !fs.readFileSync(path.join(f, 'delivery.json'), 'utf8').includes(path.basename(d)), 'no folder paths in the records');
-  // damage one byte of the picture
+  // The standard list covers every other file in the zip, and an independent MD5 agrees.
+  const md5 = (p) => require('crypto').createHash('md5').update(fs.readFileSync(p)).digest('hex'); const lines = fs.readFileSync(path.join(f, 'checksums.md5'), 'utf8').trim().split('\n').map((l) => l.split(/ {2}(.*)/));
+  assert.equal(lines.length, 10); for (const [sum, n] of lines) { assert.equal(md5(path.join(f, n)), sum, n); assert.ok(n === 'delivery report.txt' || n === 'delivery.json' || text.includes(sum)); }
+  if (process.platform === 'linux') execFileSync('md5sum', ['-c', 'checksums.md5'], { cwd: f });
+  fs.appendFileSync(path.join(f, 'delivery report.txt'), 'x'); await assert.rejects(checkDelivery(f), /delivery report/);
+  const rz = path.join(d, 'record.zip'); fs.copyFileSync(r.zip, rz); const rb = fs.readFileSync(rz); rb[rb.indexOf('"film"') + 9] ^= 1; fs.writeFileSync(rz, rb); await assert.rejects(checkDelivery(rz), /damaged on the way/);
+  // damage a few bytes of the picture
   const fh = fs.openSync(r.zip, 'r+'); fs.writeSync(fh, Buffer.from([1, 2, 3, 4]), 0, 4, 20000); fs.closeSync(fh);
   const bad = await checkDelivery(r.zip); assert.equal(bad.ok, false); assert.equal(bad.files[0].reason, 'contents differ');
 });
