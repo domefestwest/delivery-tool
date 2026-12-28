@@ -53,8 +53,8 @@ cd "ffmpeg-$FFMPEG"
 export PKG_CONFIG_LIBDIR="$WORK/prefix/lib/pkgconfig"
 ./configure --prefix="$WORK/prefix" "${ENGINE_FLAGS[@]}" "${FF[@]}" --pkg-config=pkg-config --pkg-config-flags=--static \
   --extra-cflags="-I$WORK/prefix/include" || { tail -40 ffbuild/config.log; exit 1; }
-make -j "$JOBS" ffmpeg ffprobe >/dev/null
 EXE=; [ "$TARGET" = win-x64 ] && EXE=.exe
+make -j "$JOBS" "ffmpeg$EXE" "ffprobe$EXE" >/dev/null
 cp "ffmpeg$EXE" "ffprobe$EXE" "$OUT/"
 [ "${TARGET#mac}" = "$TARGET" ] || codesign --force --sign - "$OUT/ffmpeg" "$OUT/ffprobe"
 ls -l "$OUT"

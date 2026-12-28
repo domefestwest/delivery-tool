@@ -9,7 +9,7 @@ const seq = require('../src-main/sequence');
 const audio = require('../src-main/audio');
 const picture = require('../src-main/picture');
 const { normaliseVideo } = require('../src-main/probe');
-const { explain, engineFolder } = require('../src-main/engine');
+const { explain, engineFolder, plainError } = require('../src-main/engine');
 const { safeName, parseManifest, checkDelivery } = require('../src-main/check');
 const { ZipWriter, listZip } = require('../src-main/zip');
 
@@ -122,6 +122,7 @@ test('probe: cover art is not the film, and errors read plainly', () => {
   assert.equal(v.index, 1); assert.equal(v.ext, '.mov'); assert.equal(v.rotation, -90); assert.equal(v.frames, 60);
   assert.throws(() => normaliseVideo({ streams: [] }, 'x'), /no picture/);
   assert.match(explain('av_interleaved_write_frame(): No space left on device'), /space/);
+  assert.match(plainError({ code: 'EFBIG', message: 'x' }), /FAT32/); assert.equal(plainError(new Error('Own words')), 'Own words');
   assert.equal(engineFolder('win32', 'arm64'), 'win-x64'); assert.equal(engineFolder('darwin', 'arm64'), 'mac-arm64');
 });
 

@@ -35,7 +35,7 @@ let looking = null; // AbortController while files are being inspected
 let lastZip = null;
 
 const send = (channel, value) => { if (win && !win.isDestroyed()) win.webContents.send(channel, value); };
-const failure = (err) => ({ error: err.cancelled ? 'Cancelled' : err.message || 'Something went wrong.', cancelled: Boolean(err.cancelled), detail: err.detail || '', kept: err.kept ? path.basename(err.kept) : '' });
+const failure = (err) => ({ error: err.cancelled ? 'Cancelled' : engine.plainError(err), cancelled: Boolean(err.cancelled), detail: err.detail || (err.code ? `${err.code} ${err.syscall || ''}`.trim() : ''), kept: err.kept ? path.basename(err.kept) : '' });
 
 /** Every request is checked to come from our own page, and errors become plain messages. */
 function handle(channel, fn) {

@@ -89,6 +89,21 @@ function explain(stderr) {
   return 'The video engine stopped with an error.';
 }
 
+/** Plain words for file errors from the drive itself. Pure. */
+function plainError(err) {
+  const known = {
+    ENOSPC: 'The drive ran out of space.',
+    EFBIG: 'The chosen drive cannot hold files this large. Drives formatted as FAT32 stop at 4 GB. Choose another drive, or format it as exFAT.',
+    EACCES: 'The app was not allowed to read or write one of the files. Check the folder permissions, or choose another folder.',
+    EPERM: 'The app was not allowed to read or write one of the files. Check the folder permissions, or choose another folder.',
+    EROFS: 'The chosen drive is read-only. Choose another one.',
+    EIO: 'The drive stopped responding while reading or writing.',
+    ENOENT: 'A file or folder could not be found. It may have been moved, or a drive was disconnected.',
+    EBUSY: 'Another program is using one of the files. Close it, then try again.',
+  };
+  return known[err.code] || err.message || 'Something went wrong.';
+}
+
 const ffmpeg = (args, opts) => run('ffmpeg', ['-hide_banner', '-nostdin', ...args], opts);
 
 async function ffprobeJson(args, opts) {
@@ -116,4 +131,4 @@ function ffmpegWithProgress(args, { onProgress, ...opts } = {}) {
   });
 }
 
-module.exports = { engineFolder, setEngineDir, ffmpeg, ffprobeJson, ffmpegWithProgress, CancelledError, explain };
+module.exports = { engineFolder, setEngineDir, ffmpeg, ffprobeJson, ffmpegWithProgress, CancelledError, explain, plainError };
