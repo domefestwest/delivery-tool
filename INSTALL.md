@@ -35,7 +35,7 @@ To check that your download is complete, compare its SHA-256 with `SHA256SUMS.tx
 
 ## Remove it
 
-- Windows: **Settings**, **Apps**, **Installed apps**, then **Uninstall**.
+- Windows: **Settings**, **Apps**, **Installed apps**, then **Uninstall**. This also removes your saved name and email. Your films and deliveries are not touched.
 - Mac: drag the app from **Applications** to the Trash.
 
 ## Trouble?

@@ -135,6 +135,8 @@ jobs:
           Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
           $exe = "$dir\Dome Fest West Delivery Tool.exe"
           if (-not (Test-Path $exe)) { throw 'not installed' }
+          $kept = "$env:LOCALAPPDATA\dome-festival-delivery-tool-updater"; $mine = "$env:APPDATA\dome-festival-delivery-tool"
+          if (Test-Path $kept) { throw 'a copy of the installer was left behind' }
           $r = "$env:RUNNER_TEMP\selftest.json"
           $p = Start-Process $exe -ArgumentList '--self-test', "--self-test-result=$r" -Wait -PassThru
           Get-Content $r
@@ -148,9 +150,15 @@ jobs:
           Start-Sleep 2
           "Installed size: {0:N0} MB, installer: {1:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB), ($setup.Length / 1MB)
           Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled
+          if (-not (Test-Path $mine)) { throw 'the settings folder is not where the uninstaller looks for it' }
+          Set-Content "$mine\marker.txt" 'kept'
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          if (-not (Test-Path $exe)) { throw 'installing again removed the app' }
+          if (-not (Test-Path "$mine\marker.txt")) { throw 'installing again lost the settings' }
           Start-Process "$dir\Uninstall Dome Fest West Delivery Tool.exe" -ArgumentList '/S' -Wait
           Start-Sleep 8
           if (Test-Path $exe) { throw 'uninstall left the app behind' }
+          foreach ($x in $mine, $kept) { if (Test-Path $x) { throw "uninstall left $x behind" } }
       - uses: actions/upload-artifact@v7
         with: { name: installer-windows, path: dist/*windows.exe, if-no-files-found: error }
 

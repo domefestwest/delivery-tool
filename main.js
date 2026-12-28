@@ -46,9 +46,13 @@ function handle(channel, fn) {
   });
 }
 
+/** Open a file picker in the folder the last one was used in, so an artist does not have to find it again. */
+let lastFolder;
 async function choose(options) {
-  const r = await dialog.showOpenDialog(win, options);
-  return r.canceled ? [] : r.filePaths;
+  const r = await dialog.showOpenDialog(win, { defaultPath: lastFolder, ...options });
+  if (r.canceled || !r.filePaths.length) return [];
+  if (!options.defaultPath) lastFolder = path.dirname(r.filePaths[0]); // the save folder is remembered on its own
+  return r.filePaths;
 }
 
 const viewPicture = () => {
@@ -101,6 +105,7 @@ handle('picture:pick', async (kind) => {
 });
 handle('picture:drop', (p) => {
   if (typeof p !== 'string' || !path.isAbsolute(p)) throw new Error('That could not be opened. Try the buttons instead.');
+  lastFolder = path.dirname(p);
   return look(p);
 });
 handle('picture:clear', () => { if (looking) looking.abort(); picked = null; sound = null; });
