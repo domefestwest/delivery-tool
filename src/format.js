@@ -1,0 +1,3 @@
+export const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+export const clock = (s) => { const t = Math.round(s); const h = Math.floor(t / 3600); const p = (n) => String(n).padStart(2, '0'); return `${h ? `${h}:` : ''}${h ? p(Math.floor(t / 60) % 60) : Math.floor(t / 60)}:${p(t % 60)}`; };
+export const span = (s) => { const m = Math.round(s / 60); if (m < 1) return 'a minute'; if (m < 60) return `${m} minute${m === 1 ? '' : 's'}`; const h = Math.floor(m / 60); const r = m % 60; return `${h} hour${h === 1 ? '' : 's'}${h < 10 && r ? ` ${r} min` : ''}`; };

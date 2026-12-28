@@ -1,35 +1,142 @@
-name: CI
+name: Test and build
 
+# Runs on every push. Builds the video engine, tests whole deliveries on real Mac
+# and Windows machines, then builds, installs and self-tests the installers.
+# The installers are kept as downloads on the run. Nothing is published here.
 on:
   push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main]
+    branches: ['**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  rules:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build
+      - name: Nothing with a known serious problem ships in the app
+        run: npm audit --omit=dev --audit-level=low
+
+  engine:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: mac-arm64, os: macos-latest }
+          - { target: mac-x64, os: macos-latest }
+          - { target: win-x64, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
         with:
-          lfs: false   # Skip LFS in CI — we don't need ffmpeg binaries to run tests
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run cross-platform test suite
-        run: npm test
-
-      - name: Build React app
-        run: npm run build
-
-      - name: Summary
+          path: engine/bin/${{ matrix.target }}
+          key: engine-${{ matrix.target }}-${{ hashFiles('engine/build.sh', 'engine/configure-flags.sh') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "### ✅ Tests passed, build succeeded for v$VERSION" >> $GITHUB_STEP_SUMMARY
+          if [ "$RUNNER_OS" = macOS ]; then brew install nasm pkgconf cmake || true
+          else sudo apt-get update -q && sudo apt-get install -yq nasm cmake pkg-config mingw-w64 libz-mingw-w64-dev; fi
+      - name: Check who signed the FFmpeg source
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          curl -fsSLO https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz; curl -fsSLO https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
+          curl -fsSL https://ffmpeg.org/ffmpeg-devel.asc | gpg --import
+          gpg --status-fd 1 --verify ffmpeg-9.1.tar.xz.asc ffmpeg-9.1.tar.xz | grep "VALIDSIG FCF986EA15E6E293A5644F10B4322F04D67658D8"
+          sha256sum ffmpeg-9.1.tar.xz | grep -f <(grep -o 'FFMPEG_SHA=[0-9a-f]*' engine/build.sh | cut -d= -f2)
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: engine/build.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with: { name: 'engine-${{ matrix.target }}', path: 'engine/bin/${{ matrix.target }}', if-no-files-found: error }
+
+  windows:
+    needs: [rules, engine]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: engine-win-x64, path: engine/bin/win-x64 }
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - name: A zip larger than 4 GB, opened by Windows itself
+        run: node test/big.js zip
+      - name: Full-size 8K encode
+        run: node test/big.js 8k
+      - name: Walk through the real screens
+        shell: bash
+        run: node node_modules/electron/install.js && node_modules/.bin/electron test/ui.js "$PWD/screens"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-screens, path: screens }
+      - run: npm run dist:win
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Install it, test the installed app, then uninstall it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*windows.exe
+          $dir = "$env:LOCALAPPDATA\Programs\DFW test folder"
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          $exe = "$dir\Dome Fest West Delivery Tool.exe"
+          if (-not (Test-Path $exe)) { throw 'not installed' }
+          $r = "$env:RUNNER_TEMP\selftest.json"
+          $p = Start-Process $exe -ArgumentList '--self-test', "--self-test-result=$r" -Wait -PassThru
+          Get-Content $r
+          if ($p.ExitCode -ne 0) { throw 'self-test failed' }
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 8
+          $w = Get-Process | Where-Object { $_.MainWindowTitle -like 'Dome Fest West Delivery Tool*' }
+          if (-not $w) { throw 'no window appeared' }
+          Stop-Process -Id $app.Id -Force; Start-Sleep 2
+          "Installed size: {0:N0} MB, installer: {1:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB), ($setup.Length / 1MB)
+          Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled
+          Start-Process "$dir\Uninstall Dome Fest West Delivery Tool.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 8
+          if (Test-Path $exe) { throw 'uninstall left the app behind' }
+      - uses: actions/upload-artifact@v7
+        with: { name: installer-windows, path: dist/*windows.exe, if-no-files-found: error }
+
+  mac:
+    needs: [rules, engine]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: 'engine-mac-${{ matrix.arch }}', path: 'engine/bin/mac-${{ matrix.arch }}' }
+      - run: chmod +x engine/bin/*/*
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:mac -- --${{ matrix.arch }}
+      - name: Test the packaged app from the disk image
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/vol" -nobrowse
+          cp -R "$RUNNER_TEMP/vol/Dome Fest West Delivery Tool.app" "$RUNNER_TEMP/"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Dome Fest West Delivery Tool.app"
+          "$RUNNER_TEMP/Dome Fest West Delivery Tool.app/Contents/MacOS/Dome Fest West Delivery Tool" --self-test
+          ls -lh dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        with: { name: 'installer-mac-${{ matrix.arch }}', path: dist/*.dmg, if-no-files-found: error }
