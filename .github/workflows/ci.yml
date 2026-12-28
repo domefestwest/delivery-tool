@@ -93,13 +93,22 @@ jobs:
       - name: Scan the installer and the app with Microsoft Defender
         shell: pwsh
         run: |
-          Update-MpSignature -ErrorAction Continue
           $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          function Wait-Defender { foreach ($i in 1..30) { if ((Get-Service WinDefend).Status -eq 'Running' -and (Get-MpComputerStatus -ErrorAction SilentlyContinue).AntivirusEnabled) { return }; Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 4 } }
+          & $mp -SignatureUpdate; Wait-Defender
+          Get-MpComputerStatus | Format-List AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          # Only a clear "found no threats" counts. The scanner uses the same code for a threat and for its own failure.
           foreach ($t in (Get-ChildItem dist/*windows.exe).FullName, (Resolve-Path dist/win-unpacked).Path) {
-            & $mp -Scan -ScanType 3 -File $t -DisableRemediation
-            if ($LASTEXITCODE -ne 0) { throw "Defender did not pass $t (code $LASTEXITCODE)" }
+            $clean = $false
+            foreach ($try in 1..4) {
+              $o = (& $mp -Scan -ScanType 3 -File $t -DisableRemediation | Out-String); $o
+              if ($o -match 'found no threats') { $clean = $true; break }
+              if ($o -notmatch 'hr = 0x') { throw "Defender reported a problem with $t" }
+              Start-Sleep 15; Wait-Defender
+            }
+            if (-not $clean) { throw "Defender could not scan $t" }
           }
-          Get-MpComputerStatus | Format-List AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          exit 0
       - name: Install it, test the installed app, then uninstall it
         shell: pwsh
         run: |
