@@ -9,6 +9,16 @@ const exe = (n) => path.join(dir, process.platform === 'win32' ? `${n}.exe` : n)
 const ff = (...a) => execFileSync(exe('ffmpeg'), ['-v', 'error', '-nostdin', '-y', ...a], { maxBuffer: 1 << 30 });
 const probe = (f) => JSON.parse(execFileSync(exe('ffprobe'), ['-v', 'error', '-of', 'json', '-show_streams', '-show_format', f]));
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+/** Unzips with what the computer itself provides, never with our own code. */
+function unzip(zip, to) {
+  fs.mkdirSync(to, { recursive: true });
+  if (process.platform === 'win32') {
+    const env = { ...process.env, Z: zip, T: to };
+    for (const k of Object.keys(env)) if (/^psmodulepath$/i.test(k)) delete env[k]; // PowerShell 7's modules break Windows PowerShell
+    execFileSync('powershell', ['-NoProfile', '-Command', "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:Z -DestinationPath $env:T"], { env, stdio: 'inherit' });
+  } else if (process.platform === 'darwin') execFileSync('ditto', ['-xk', zip, to], { stdio: 'inherit' });
+  else execFileSync('unzip', ['-q', zip, '-d', to], { stdio: 'inherit' });
+}
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'dt-'));
 /** Same rules, but small pictures are allowed so the tests run quickly. */
 const small = { ...real, minSize: 128, preset: 'ultrafast', x265Params: 'bframes=2' };
@@ -45,4 +55,4 @@ function tones(folder, { rate = 48000, seconds = 2 } = {}) {
 }
 const inOrder = (levels) => levels.channels.every((c, i, a) => i === 0 || Math.abs(a[i - 1].rms - c.rms - 3) < 0.2);
 
-module.exports = { ff, probe, sha, temp, small, real, writeExr, patches, near, tones, inOrder, exe };
+module.exports = { unzip, ff, probe, sha, temp, small, real, writeExr, patches, near, tones, inOrder, exe };

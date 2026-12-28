@@ -14,9 +14,7 @@ const tests = {
   async zip(d) {
     const big = path.join(d, 'big.bin'); const fh = fs.openSync(big, 'w'); fs.ftruncateSync(fh, 4.6e9); for (const at of [0, 2 ** 31, 2 ** 32 + 5, 4.6e9 - 9]) fs.writeSync(fh, Buffer.from('dome mark'), 0, 9, at); fs.closeSync(fh);
     const small = path.join(d, 'after.txt'); fs.writeFileSync(small, 'after the big one'); const out = path.join(d, 'big.zip'); const z = await ZipWriter.create(out); const t = Date.now(); const { sha256: sum } = await z.addFile('d/big.bin', big); await z.addFile('d/after.txt', small); await z.finish(); console.log(`4.6 GB zipped in ${((Date.now() - t) / 1000).toFixed(1)} s`);
-    fs.unlinkSync(big); const to = path.join(d, 'un'); fs.mkdirSync(to);
-    if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath $env:Z -DestinationPath $env:T'], { env: { ...process.env, Z: out, T: to }, stdio: 'inherit' });
-    else execFileSync(process.platform === 'darwin' ? 'ditto' : 'unzip', process.platform === 'darwin' ? ['-xk', out, to] : ['-q', out, '-d', to], { stdio: 'inherit' });
+    fs.unlinkSync(big); const to = path.join(d, 'un'); h.unzip(out, to);
     const hash = await new Promise((ok) => { const c = require('crypto').createHash('sha256'); fs.createReadStream(path.join(to, 'd', 'big.bin')).on('data', (b) => c.update(b)).on('end', () => ok(c.digest('hex'))); });
     assert.equal(hash, sum); assert.equal(fs.readFileSync(path.join(to, 'd', 'after.txt'), 'utf8'), 'after the big one'); fs.rmSync(to, { recursive: true });
     if (process.platform === 'darwin') execFileSync('unzip', ['-tq', out], { stdio: 'inherit' });

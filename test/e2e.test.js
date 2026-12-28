@@ -12,7 +12,7 @@ const X265 = ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-le
 const pic = (d = 1, r = 30, s = S) => ['-f', 'lavfi', '-i', `testsrc2=s=${s}x${s}:r=${r}:d=${d}`];
 const run = (got, sound, out, more = {}, opts = {}) => deliver({ title: 'Test Film', artist: 'An Artist', source: got.source, decision: got.verdict.decision, fps: got.verdict.fps || 30, size: got.verdict.size, sound, outputDir: out, ...more }, { spec: small, toolVersion: 'test', ...opts });
 const box = (t) => { const d = h.temp(); const out = path.join(d, 'out'); fs.mkdirSync(out); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return { d, out }; };
-const unzip = (zip, to) => { fs.mkdirSync(to); if (process.platform === 'win32') execFileSync('powershell', ['-NoProfile', '-Command', 'Expand-Archive -LiteralPath $env:Z -DestinationPath $env:T'], { env: { ...process.env, Z: zip, T: to } }); else execFileSync('unzip', ['-q', zip, '-d', to]); };
+const { unzip } = h;
 
 test('ready H.265 is delivered bit for bit, with its 5.1 sound beside it', async (t) => {
   const { d, out } = box(t); const tones = h.tones(d); const src = path.join(d, 'my film.mov');
