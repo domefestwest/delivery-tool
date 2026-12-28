@@ -90,6 +90,16 @@ jobs:
         with: { name: windows-screens, path: screens }
       - run: npm run dist:win
         env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Scan the installer and the app with Microsoft Defender
+        shell: pwsh
+        run: |
+          Update-MpSignature -ErrorAction Continue
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          foreach ($t in (Get-ChildItem dist/*windows.exe).FullName, (Resolve-Path dist/win-unpacked).Path) {
+            & $mp -Scan -ScanType 3 -File $t -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Defender did not pass $t (code $LASTEXITCODE)" }
+          }
+          Get-MpComputerStatus | Format-List AntivirusSignatureVersion, AntivirusSignatureLastUpdated
       - name: Install it, test the installed app, then uninstall it
         shell: pwsh
         run: |
