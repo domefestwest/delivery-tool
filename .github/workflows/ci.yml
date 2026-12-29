@@ -1,35 +1,193 @@
-name: CI
+name: Test and build
 
+# Runs on every push. Builds the video engine, tests whole deliveries on real Mac
+# and Windows machines, then builds, installs and self-tests the installers.
+# The installers are kept as downloads on the run. Nothing is published here.
 on:
   push:
-    branches: [main, dev]
-  pull_request:
-    branches: [main]
+    branches: ['**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
+  rules:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build
+      - name: Nothing with a known serious problem ships in the app
+        run: npm audit --omit=dev --audit-level=low
+
+  engine-mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: mac-arm64, os: macos-latest }
+          - { target: mac-x64, os: macos-latest }
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    steps: &engine
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: cache
         with:
-          lfs: false   # Skip LFS in CI — we don't need ffmpeg binaries to run tests
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run cross-platform test suite
-        run: npm test
-
-      - name: Build React app
-        run: npm run build
-
-      - name: Summary
+          path: engine/bin/${{ matrix.target }}
+          key: engine-${{ matrix.target }}-${{ hashFiles('engine/build.sh', 'engine/configure-flags.sh') }}
+      - name: Tools
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "### ✅ Tests passed, build succeeded for v$VERSION" >> $GITHUB_STEP_SUMMARY
+          if [ "$RUNNER_OS" = macOS ]; then brew install nasm pkgconf cmake || true
+          else sudo apt-get update -q && sudo apt-get install -yq nasm cmake pkg-config mingw-w64 libz-mingw-w64-dev; fi
+      - name: Check who signed the FFmpeg source
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: |
+          curl -fsSLO https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz; curl -fsSLO https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz.asc
+          curl -fsSL https://ffmpeg.org/ffmpeg-devel.asc | gpg --import
+          gpg --status-fd 1 --verify ffmpeg-9.1.tar.xz.asc ffmpeg-9.1.tar.xz | grep "VALIDSIG FCF986EA15E6E293A5644F10B4322F04D67658D8"
+          sha256sum ffmpeg-9.1.tar.xz | grep -f <(grep -o 'FFMPEG_SHA=[0-9a-f]*' engine/build.sh | cut -d= -f2)
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: engine/build.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with: { name: 'engine-${{ matrix.target }}', path: 'engine/bin/${{ matrix.target }}', if-no-files-found: error }
+
+  engine-win:
+    strategy:
+      matrix:
+        include:
+          - { target: win-x64, os: ubuntu-latest }
+    timeout-minutes: 45
+    runs-on: ${{ matrix.os }}
+    steps: *engine
+
+  windows:
+    needs: [rules, engine-win]
+    timeout-minutes: 40
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: engine-win-x64, path: engine/bin/win-x64 }
+      - run: npm ci
+      - run: npm run build
+      - name: Act like an ordinary Windows computer
+        shell: pwsh
+        run: |
+          # This machine has compilers whose files can hide a missing one. Leave only Windows, Node and Git.
+          $node = Split-Path (Get-Command node).Source; $git = "$env:ProgramFiles\Git\bin"
+          $plain = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0;$env:ProgramFiles\PowerShell\7;$node;$git"
+          "PATH=$plain" | Out-File $env:GITHUB_ENV -Append
+          $env:PATH = $plain
+          foreach ($x in 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwinpthread-1.dll', 'zlib1.dll') { if (Get-Command $x -ErrorAction SilentlyContinue) { throw "$x can still be found" } }
+          foreach ($x in 'ffmpeg', 'ffprobe') { $v = & "engine\bin\win-x64\$x.exe" -version; if ($LASTEXITCODE -ne 0) { throw "$x cannot start on an ordinary computer" }; $v[0] }
+      - run: npm test
+      - name: A zip larger than 4 GB, opened by Windows itself
+        run: node test/big.js zip
+      - name: Full-size 8K encode
+        run: node test/big.js 8k
+      - name: Walk through the real screens
+        shell: bash
+        run: node node_modules/electron/install.js && node_modules/.bin/electron test/ui.js "$PWD/screens"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-screens, path: screens }
+      - run: npm run dist:win
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Scan the installer and the app with Microsoft Defender
+        shell: pwsh
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          function Wait-Defender { foreach ($i in 1..30) { if ((Get-Service WinDefend).Status -eq 'Running' -and (Get-MpComputerStatus -ErrorAction SilentlyContinue).AntivirusEnabled) { return }; Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 4 } }
+          & $mp -SignatureUpdate; Wait-Defender
+          Get-MpComputerStatus | Format-List AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureLastUpdated
+          # Only a clear "found no threats" counts. The scanner uses the same code for a threat and for its own failure.
+          foreach ($t in (Get-ChildItem dist/*windows.exe).FullName, (Resolve-Path dist/win-unpacked).Path) {
+            $clean = $false
+            foreach ($try in 1..4) {
+              $o = (& $mp -Scan -ScanType 3 -File $t -DisableRemediation | Out-String); $o
+              if ($o -match 'found no threats') { $clean = $true; break }
+              if ($o -notmatch 'hr = 0x') { throw "Defender reported a problem with $t" }
+              Start-Sleep 15; Wait-Defender
+            }
+            if (-not $clean) { throw "Defender could not scan $t" }
+          }
+          exit 0
+      - name: Install it, test the installed app, then uninstall it
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist/*windows.exe
+          $dir = "$env:LOCALAPPDATA\Programs\DFW test folder"
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          $exe = "$dir\Dome Fest West Delivery Tool.exe"
+          if (-not (Test-Path $exe)) { throw 'not installed' }
+          $kept = "$env:LOCALAPPDATA\dome-festival-delivery-tool-updater"; $mine = "$env:APPDATA\dome-festival-delivery-tool"
+          if (Test-Path $kept) { throw 'a copy of the installer was left behind' }
+          $r = "$env:RUNNER_TEMP\selftest.json"
+          $p = Start-Process $exe -ArgumentList '--self-test', "--self-test-result=$r" -Wait -PassThru
+          Get-Content $r
+          if ($p.ExitCode -ne 0) { throw 'self-test failed' }
+          $app = Start-Process $exe -PassThru
+          Start-Sleep 8
+          $w = Get-Process | Where-Object { $_.MainWindowTitle -like 'Dome Fest West Delivery Tool*' }
+          if (-not $w) { throw 'no window appeared' }
+          $w | ForEach-Object { [void]$_.CloseMainWindow() }
+          if (-not $app.WaitForExit(15000)) { Stop-Process -Id $app.Id -Force; throw 'the app did not quit when its window was closed' }
+          Start-Sleep 2
+          "Installed size: {0:N0} MB, installer: {1:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB), ($setup.Length / 1MB)
+          Get-MpComputerStatus | Select-Object AntivirusEnabled, RealTimeProtectionEnabled
+          if (-not (Test-Path $mine)) { throw 'the settings folder is not where the uninstaller looks for it' }
+          Set-Content "$mine\marker.txt" 'kept'
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          if (-not (Test-Path $exe)) { throw 'installing again removed the app' }
+          if (-not (Test-Path "$mine\marker.txt")) { throw 'installing again lost the settings' }
+          Start-Process "$dir\Uninstall Dome Fest West Delivery Tool.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 8
+          if (Test-Path $exe) { throw 'uninstall left the app behind' }
+          foreach ($x in $mine, $kept) { if (Test-Path $x) { throw "uninstall left $x behind" } }
+      - uses: actions/upload-artifact@v7
+        with: { name: installer-windows, path: dist/*windows.exe, if-no-files-found: error }
+
+  mac:
+    needs: [rules, engine-mac]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: macos-latest }
+          - { arch: x64, os: macos-15-intel }
+    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: 'engine-mac-${{ matrix.arch }}', path: 'engine/bin/mac-${{ matrix.arch }}' }
+      - run: chmod +x engine/bin/*/*
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:mac -- --${{ matrix.arch }}
+      - name: Test the packaged app from the disk image
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint "$RUNNER_TEMP/vol" -nobrowse
+          cp -R "$RUNNER_TEMP/vol/Dome Fest West Delivery Tool.app" "$RUNNER_TEMP/"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Dome Fest West Delivery Tool.app"
+          "$RUNNER_TEMP/Dome Fest West Delivery Tool.app/Contents/MacOS/Dome Fest West Delivery Tool" --self-test
+          ls -lh dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        with: { name: 'installer-mac-${{ matrix.arch }}', path: dist/*.dmg, if-no-files-found: error }

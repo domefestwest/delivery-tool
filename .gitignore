@@ -30,8 +30,9 @@ npm-debug.log*
 # Test artifacts
 /tmp/
 
-# The ffmpeg binaries are large but MUST be committed — they're the bundled distribution
-# So we do NOT gitignore ffmpeg/
 build/
-build-resources/
-devtest-output/
+
+# Built by engine/build.sh, never committed
+engine/bin/
+engine/work/
+screens/

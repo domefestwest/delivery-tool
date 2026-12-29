@@ -41,7 +41,9 @@
       "trigger_framerate": 60,
       "vbv_maxrate": 200000,
       "vbv_bufsize": 200000
-    }
+    },
+    "min_size": 3840,
+    "max_size": 8192
   },
   "audio": {
     "preferred_format": "5.1",
@@ -49,17 +51,18 @@
       "5.1",
       "stereo"
     ],
-    "sample_rate_khz": 44.1,
+    "sample_rate_khz": 48,
     "ambisonics_supported": false,
     "stems_required": true,
-    "mux_option_available": true
+    "mux_option_available": false,
+    "bit_depth": 24
   },
   "delivery": {
     "folder_name_template": "{FilmTitle}_DFW{Year}",
     "max_file_size_gb": 100
   },
   "screener": {
-    "enabled": true,
+    "enabled": false,
     "resolution": {
       "label": "2K",
       "width": 2048,

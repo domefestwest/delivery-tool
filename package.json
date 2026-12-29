@@ -1,109 +1,75 @@
 {
   "name": "dome-festival-delivery-tool",
-  "version": "0.17.4",
-  "description": "Universal H.265 10-bit delivery encoder for fulldome film festivals — config-driven, cross-platform, open source",
+  "version": "1.0.0-beta.1",
+  "description": "Prepares finished films for Dome Fest West: checks, encodes when needed, and packs one verified zip.",
   "main": "main.js",
-  "homepage": "./",
   "scripts": {
-    "start": "electron .",
-    "dev": "concurrently \"BROWSER=none react-scripts start\" \"wait-on http://localhost:3000 && electron .\"",
-    "build": "react-scripts build",
-    "dist": "npm run build && electron-builder",
-    "dist:mac": "npm run build && electron-builder --mac",
-    "dist:win": "npm run build && electron-builder --win",
-    "dist:linux": "npm run build && electron-builder --linux",
-    "release": "npm run build && electron-builder --publish always",
-    "test": "node test/cross-platform.test.js",
-    "devtest": "node scripts/devtest.js",
-    "devtest:all": "node scripts/devtest.js all",
-    "devtest:presets": "node scripts/devtest.js presets",
-    "devtest:screenshots": "npm run build && electron scripts/screenshot-sizes.js"
+    "start": "vite build && electron .",
+    "build": "vite build",
+    "test": "node --test test/unit.test.js test/e2e.test.js",
+    "test:unit": "node --test test/unit.test.js",
+    "dist:mac": "vite build && electron-builder --mac --publish never",
+    "dist:win": "vite build && electron-builder --win --publish never"
   },
   "build": {
     "appId": "org.domefestival.delivery-tool",
-    "productName": "Dome Festival Delivery Tool",
-    "copyright": "Copyright © 2027 Dome Festival Delivery Tool contributors",
-    "extends": null,
+    "productName": "Dome Fest West Delivery Tool",
+    "copyright": "Copyright © 2027 Dome Fest West and contributors",
     "asar": true,
-    "afterPack": "./scripts/after-pack.js",
+    "compression": "maximum",
+    "npmRebuild": false,
     "directories": {
-      "buildResources": "build-resources",
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "assets"
     },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "domefestwest",
-        "repo": "delivery-tool",
-        "releaseType": "release"
-      }
-    ],
     "files": [
       "build/**/*",
       "main.js",
       "preload.js",
       "src-main/**/*",
-      "presets/**/*",
-      "node_modules/**/*",
-      "!node_modules/electron/dist/**/*",
-      "!**/{.eslintrc.js,jest.config.js,.gitignore,.npmignore}"
+      "presets/dfw-2027.json",
+      "package.json",
+      "!node_modules/**/*"
     ],
     "extraResources": [
       {
-        "from": "ffmpeg/mac",
-        "to": "ffmpeg/mac",
-        "filter": [
-          "**/*"
-        ]
+        "from": "engine/bin/${os}-${arch}",
+        "to": "engine"
       },
       {
-        "from": "ffmpeg/win",
-        "to": "ffmpeg/win",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "ffmpeg/linux",
-        "to": "ffmpeg/linux",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "presets",
-        "to": "presets",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "examples",
-        "to": "examples",
-        "filter": [
-          "**/*"
-        ]
+        "from": "THIRD-PARTY-NOTICES.md",
+        "to": "THIRD-PARTY-NOTICES.md"
       }
     ],
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
+    "publish": null,
     "mac": {
       "category": "public.app-category.video",
+      "icon": "assets/icon.png",
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
+        "dmg"
       ],
-      "artifactName": "Dome-Festival-Delivery-Tool-${version}-${arch}.${ext}",
-      "darkModeSupport": true,
-      "identity": null
+      "artifactName": "DFW-Delivery-Tool-${version}-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
     },
     "dmg": {
       "writeUpdateInfo": false
     },
     "win": {
+      "icon": "assets/icon.png",
       "target": [
         {
           "target": "nsis",
@@ -113,50 +79,28 @@
         }
       ],
       "requestedExecutionLevel": "asInvoker",
-      "artifactName": "Dome-Festival-Delivery-Tool-Setup-${version}.${ext}",
-      "verifyUpdateCodeSignature": false
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "AudioVideo",
-      "artifactName": "Dome-Festival-Delivery-Tool-${version}.${ext}"
+      "artifactName": "DFW-Delivery-Tool-${version}-windows.${ext}"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
+      "include": "assets/installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "deleteAppDataOnUninstall": false,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Dome Festival Delivery"
+      "shortcutName": "Dome Fest West Delivery Tool",
+      "differentialPackage": false
     }
   },
-  "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-scripts": "5.0.1"
-  },
+  "dependencies": {},
   "devDependencies": {
-    "concurrently": "^8.2.0",
-    "electron": "^28.0.0",
-    "electron-builder": "^24.9.1",
-    "wait-on": "^7.2.0"
-  },
-  "browserslist": {
-    "production": [
-      ">0.2%",
-      "not dead",
-      "not op_mini all"
-    ],
-    "development": [
-      "last 1 chrome version"
-    ]
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "vite": "8.4.6",
+    "@vitejs/plugin-react": "6.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "license": "MIT",
   "repository": {
